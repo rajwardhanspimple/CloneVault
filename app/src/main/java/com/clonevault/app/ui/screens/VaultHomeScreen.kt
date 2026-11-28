@@ -1,8 +1,13 @@
 package com.clonevault.app.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,9 +23,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Launch
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -28,22 +34,18 @@ import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.WorkOutline
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,26 +60,34 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.clonevault.app.R
 import com.clonevault.app.data.CloneInstanceEntity
-import com.clonevault.app.data.IsolationMode
-import com.clonevault.app.data.SandboxStorageManager
+import com.clonevault.app.data.CloneSpaceEntity
 import com.clonevault.app.ui.components.CloneAvatarBadge
 import com.clonevault.app.ui.components.IdentitySpecTag
 import com.clonevault.app.ui.components.IsolationModePill
 import com.clonevault.app.ui.theme.CloneAccentPalette
 import com.clonevault.app.ui.theme.MonoCompactStyle
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VaultHomeScreen(
+    spaces: List<CloneSpaceEntity>,
+    activeSpaceId: Long,
     clones: List<CloneInstanceEntity>,
     multiProfileSupported: Boolean,
-    nativeLaunchSheetTarget: CloneInstanceEntity?,
+    onSelectSpace: (Long) -> Unit,
+    onCreateSpace: () -> Unit,
+    onEditSpaceProfile: (CloneSpaceEntity) -> Unit,
+    onWipeSpace: (CloneSpaceEntity) -> Unit,
+    onDeleteSpace: (CloneSpaceEntity) -> Unit,
     onAddNewClone: () -> Unit,
     onLaunchClone: (CloneInstanceEntity) -> Unit,
     onEditClone: (CloneInstanceEntity) -> Unit,
@@ -85,16 +95,18 @@ fun VaultHomeScreen(
     onPinShortcut: (CloneInstanceEntity) -> Unit,
     onExportClone: (CloneInstanceEntity) -> Unit,
     onDeleteClone: (CloneInstanceEntity) -> Unit,
-    onDismissNativeSheet: () -> Unit,
-    onLaunchSandboxFromSheet: (CloneInstanceEntity) -> Unit,
-    onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    var pendingDelete by remember { mutableStateOf<CloneInstanceEntity?>(null) }
+    var pendingDeleteClone by remember { mutableStateOf<CloneInstanceEntity?>(null) }
+    var pendingDeleteSpace by remember { mutableStateOf<CloneSpaceEntity?>(null) }
 
-    val isolatedCount = remember(clones) { clones.count { it.isolationMode == IsolationMode.SANDBOX_WEB } }
-    val lockedCount = remember(clones) { clones.count { it.isPinLocked } }
+    val activeSpace = remember(spaces, activeSpaceId) {
+        spaces.firstOrNull { it.id == activeSpaceId } ?: spaces.firstOrNull()
+    }
+    val visibleClones = remember(clones, activeSpace) {
+        if (activeSpace == null) clones
+        else clones.filter { it.spaceId == activeSpace.id }
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -105,46 +117,205 @@ fun VaultHomeScreen(
                 .fillMaxSize()
                 .widthIn(max = 680.dp)
                 .testTag("vault_clone_list"),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item(key = "vault_hero") {
-                VaultStatusBanner(
-                    totalClones = clones.size,
-                    isolatedCount = isolatedCount,
-                    lockedCount = lockedCount,
+            // Flagship Brand Header with Live Engine Pill
+            item(key = "brand_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Shield,
+                                    contentDescription = "CloneVault",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = "CloneVault",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "${spaces.size} space${if (spaces.size == 1) "" else "s"} · ${clones.size} isolated app${if (clones.size == 1) "" else "s"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.secondary),
+                            )
+                            Text(
+                                text = if (multiProfileSupported) "Sandbox Ready" else "Space Active",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.secondary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Expressive Pill Space Switcher (Space 1, Space 2, + New Space)
+            item(key = "space_switcher") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    spaces.forEach { space ->
+                        val selected = space.id == activeSpace?.id
+                        val spaceAccent = CloneAccentPalette[space.accentColorIndex.coerceIn(0, CloneAccentPalette.lastIndex)]
+                        val pillBg by animateColorAsState(
+                            targetValue = if (selected) {
+                                spaceAccent.copy(alpha = 0.18f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainer
+                            },
+                            animationSpec = spring(),
+                            label = "space_pill_bg",
+                        )
+                        val borderColor by animateColorAsState(
+                            targetValue = if (selected) {
+                                spaceAccent.copy(alpha = 0.7f)
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                            animationSpec = spring(),
+                            label = "space_pill_border",
+                        )
+
+                        Surface(
+                            color = pillBg,
+                            shape = CircleShape,
+                            border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
+                            modifier = Modifier
+                                .height(42.dp)
+                                .clip(CircleShape)
+                                .testTag("space_chip_${space.spaceNumber}")
+                                .clickable { onSelectSpace(space.id) },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(if (selected) spaceAccent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)),
+                                )
+                                Text(
+                                    text = space.name,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                        contentColor = MaterialTheme.colorScheme.primary,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .height(42.dp)
+                            .clip(CircleShape)
+                            .testTag("create_new_space_button")
+                            .clickable(onClick = onCreateSpace),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text("New Space", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
+            // Active In-App Space Hero Banner with Layered Artwork
+            item(key = "space_hero") {
+                ActiveSpaceBanner(
+                    space = activeSpace,
+                    cloneCountInSpace = visibleClones.size,
+                    totalSpaces = spaces.size,
                     multiProfileSupported = multiProfileSupported,
+                    onEditSpaceProfile = { activeSpace?.let(onEditSpaceProfile) },
+                    onWipeSpace = { activeSpace?.let(onWipeSpace) },
+                    onDeleteSpace = { activeSpace?.let { pendingDeleteSpace = it } },
                     onAddNewClone = onAddNewClone,
                 )
             }
 
-            if (clones.isEmpty()) {
+            if (visibleClones.isEmpty()) {
                 item(key = "empty_state") {
-                    VaultEmptyStateCard(onAddNewClone = onAddNewClone)
+                    SpaceEmptyStateCard(
+                        spaceName = activeSpace?.name ?: "Space 1",
+                        onAddNewClone = onAddNewClone,
+                    )
                 }
             } else {
                 item(key = "section_header") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 4.dp),
+                            .padding(horizontal = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "CLONED INSTANCES (${clones.size})",
+                            text = "APPS IN ${(activeSpace?.name ?: "SPACE").uppercase()} (${visibleClones.size})",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = "Original app data isolated",
+                            text = "Isolated storage",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.secondary,
                         )
                     }
                 }
 
-                items(clones, key = { it.id }) { clone ->
+                items(visibleClones, key = { it.id }) { clone ->
                     CloneInstanceCard(
                         clone = clone,
                         onLaunch = { onLaunchClone(clone) },
@@ -152,189 +323,132 @@ fun VaultHomeScreen(
                         onWipe = { onWipeCloneData(clone) },
                         onPin = { onPinShortcut(clone) },
                         onExport = { onExportClone(clone) },
-                        onDelete = { pendingDelete = clone },
+                        onDelete = { pendingDeleteClone = clone },
                     )
                 }
             }
 
-            item { Spacer(Modifier.height(72.dp)) }
+            item { Spacer(Modifier.height(96.dp)) }
         }
     }
 
-    pendingDelete?.let { target ->
+    pendingDeleteClone?.let { target ->
         AlertDialog(
-            onDismissRequest = { pendingDelete = null },
+            onDismissRequest = { pendingDeleteClone = null },
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            title = { Text("Delete '${target.displayName}'?") },
+            title = { Text("Remove '${target.displayName}'?") },
             text = {
                 Text(
-                    "This removes the clone profile and wipes its isolated sandbox cookies & storage. Your original app data will not be affected."
+                    "This removes the cloned instance from this Space and wipes its isolated cookies & storage. Your host app data stays untouched."
                 )
             },
             confirmButton = {
                 Button(
                     onClick = {
                         onDeleteClone(target)
-                        pendingDelete = null
+                        pendingDeleteClone = null
                     },
+                    shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
                     modifier = Modifier.testTag("confirm_delete_clone_button"),
                 ) {
-                    Text("Delete & Wipe")
+                    Text("Remove & Wipe")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
+                TextButton(onClick = { pendingDeleteClone = null }) {
                     Text("Cancel")
                 }
             },
         )
     }
 
-    nativeLaunchSheetTarget?.let { target ->
-        ModalBottomSheet(
-            onDismissRequest = onDismissNativeSheet,
+    pendingDeleteSpace?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteSpace = null },
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    CloneAvatarBadge(
-                        displayName = target.displayName,
-                        badgeNumber = target.badgeNumber,
-                        accentColorIndex = target.accentColorIndex,
-                        isLocked = target.isPinLocked,
-                        size = 48.dp,
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(target.displayName, style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            target.sourcePackageName,
-                            style = MonoCompactStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Text(
-                        text = "Android's kernel sandbox keeps third-party native APK binaries isolated from modification. Choose how to isolate or use this custom device profile:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(12.dp),
-                    )
-                }
-
-                if (target.sandboxUrl.isNotBlank()) {
-                    Button(
-                        onClick = { onLaunchSandboxFromSheet(target) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("native_sheet_open_sandbox"),
-                    ) {
-                        Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Open Isolated Web Sandbox")
-                    }
-                }
-
-                FilledTonalButton(
+            title = { Text("Delete '${target.name}'?") },
+            text = {
+                Text(
+                    "This deletes '${target.name}', removes all cloned apps inside it, and wipes its isolated in-app storage directory."
+                )
+            },
+            confirmButton = {
+                Button(
                     onClick = {
-                        onDismissNativeSheet()
-                        val ok = SandboxStorageManager.openDeviceProvisioningGuide(context)
-                        if (!ok) onShowMessage("Open Android Settings > Accounts/Work Profile to manage isolated profiles.")
+                        onDeleteSpace(target)
+                        pendingDeleteSpace = null
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("native_sheet_work_profile"),
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    modifier = Modifier.testTag("confirm_delete_space_button"),
                 ) {
-                    Icon(Icons.Outlined.WorkOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Isolate via Android Work Profile")
+                    Text("Delete Space")
                 }
-
-                OutlinedButton(
-                    onClick = {
-                        onDismissNativeSheet()
-                        onExportClone(target)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("native_sheet_export_profile"),
-                ) {
-                    Icon(Icons.Outlined.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Export Build / MAC / Android ID Config")
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteSpace = null }) {
+                    Text("Cancel")
                 }
-
-                OutlinedButton(
-                    onClick = {
-                        onDismissNativeSheet()
-                        val launched = SandboxStorageManager.launchOriginalApp(context, target.sourcePackageName)
-                        if (!launched) {
-                            onShowMessage("Original app '${target.sourcePackageName}' is not launchable directly.")
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("native_sheet_launch_original"),
-                ) {
-                    Icon(Icons.AutoMirrored.Outlined.Launch, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Launch Original App")
-                }
-            }
-        }
+            },
+        )
     }
 }
 
 @Composable
-private fun VaultStatusBanner(
-    totalClones: Int,
-    isolatedCount: Int,
-    lockedCount: Int,
+private fun ActiveSpaceBanner(
+    space: CloneSpaceEntity?,
+    cloneCountInSpace: Int,
+    totalSpaces: Int,
     multiProfileSupported: Boolean,
+    onEditSpaceProfile: () -> Unit,
+    onWipeSpace: () -> Unit,
+    onDeleteSpace: () -> Unit,
     onAddNewClone: () -> Unit,
 ) {
+    val accent = CloneAccentPalette[(space?.accentColorIndex ?: 0).coerceIn(0, CloneAccentPalette.lastIndex)]
+
     Surface(
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(28.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.4f)),
         color = MaterialTheme.colorScheme.surfaceContainer,
+        shadowElevation = 6.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Box(
-            modifier = Modifier
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                            MaterialTheme.colorScheme.surfaceContainer,
-                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.08f),
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Image(
+                painter = painterResource(id = R.drawable.img_space_hero_bg),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = 0.42f,
+                modifier = Modifier.matchParentSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
+                                MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f),
+                                accent.copy(alpha = 0.14f),
+                            )
                         )
-                    )
-                )
-                .padding(18.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    ),
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -342,55 +456,131 @@ private fun VaultStatusBanner(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "CloneVault",
-                            style = MaterialTheme.typography.headlineMedium,
+                            text = space?.name ?: "Space 1",
+                            style = MaterialTheme.typography.displaySmall,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = if (multiProfileSupported) {
-                                "Multi-Profile Storage Engine Active"
-                            } else {
-                                "Sandbox Isolation Engine Ready"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Spacer(Modifier.height(4.dp))
+                        Surface(
+                            color = MaterialTheme.colorScheme.background.copy(alpha = 0.65f),
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                        ) {
+                            Text(
+                                text = if (multiProfileSupported) {
+                                    "ISOLATED · ${space?.storageProfileKey ?: "cv_space_1"}"
+                                } else {
+                                    "IN-APP CLONE SPACE"
+                                },
+                                style = MonoCompactStyle,
+                                color = accent,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
                     }
 
                     Button(
                         onClick = onAddNewClone,
                         shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accent,
+                            contentColor = MaterialTheme.colorScheme.background,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("vault_new_clone_button"),
                     ) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Clone")
+                        Spacer(Modifier.width(5.dp))
+                        Text("Add App", fontWeight = FontWeight.Bold)
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    StatMiniTile(
-                        value = "$totalClones",
-                        label = "Clones",
-                        modifier = Modifier.weight(1f),
-                    )
-                    StatMiniTile(
-                        value = "$isolatedCount",
-                        label = "Sandboxes",
-                        modifier = Modifier.weight(1f),
-                    )
-                    StatMiniTile(
-                        value = "$lockedCount",
-                        label = "PIN Locked",
-                        modifier = Modifier.weight(1f),
-                    )
+                if (space != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        IdentitySpecTag(
+                            label = "Space Device",
+                            value = "${space.deviceBrand} ${space.deviceModel} (${space.deviceName})",
+                            modifier = Modifier.weight(1f),
+                        )
+                        IdentitySpecTag(
+                            label = "Device ID",
+                            value = space.deviceId,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FilledTonalButton(
+                            onClick = onEditSpaceProfile,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .testTag("space_device_profile_button"),
+                        ) {
+                            Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Device profile · $cloneCountInSpace app${if (cloneCountInSpace == 1) "" else "s"}",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.size(46.dp),
+                        ) {
+                            IconButton(
+                                onClick = onWipeSpace,
+                                modifier = Modifier.testTag("space_wipe_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CleaningServices,
+                                    contentDescription = "Wipe this Space data",
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+
+                        if (totalSpaces > 1) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.size(46.dp),
+                            ) {
+                                IconButton(
+                                    onClick = onDeleteSpace,
+                                    modifier = Modifier.testTag("space_delete_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = "Delete this Space",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -398,83 +588,79 @@ private fun VaultStatusBanner(
 }
 
 @Composable
-private fun StatMiniTile(
-    value: String,
-    label: String,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.background.copy(alpha = 0.55f),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier,
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun VaultEmptyStateCard(
+private fun SpaceEmptyStateCard(
+    spaceName: String,
     onAddNewClone: () -> Unit,
 ) {
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.size(64.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Outlined.Security,
-                        contentDescription = "Vault shield",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(32.dp),
-                    )
-                }
-            }
-            Text(
-                text = "Your Clone Vault is Empty",
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Text(
-                text = "Create an isolated clone with its own separate storage, custom name, PIN lock, and customized Build ID, Android ID, Wi-Fi MAC, Bluetooth MAC, Model, Brand, Product, and Device identity.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(4.dp))
-            Button(
-                onClick = onAddNewClone,
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("empty_create_first_clone_button"),
+                    .height(176.dp)
+                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
             ) {
-                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Create First Cloned Instance")
+                Image(
+                    painter = painterResource(id = R.drawable.img_empty_vault_art),
+                    contentDescription = "Isolated Space Vault",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    Color.Transparent,
+                                    MaterialTheme.colorScheme.surfaceContainer,
+                                )
+                            )
+                        ),
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "$spaceName is Ready",
+                    style = MaterialTheme.typography.headlineSmall,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = "Add apps into $spaceName to run isolated accounts with separate cookies, storage, and custom Sony SO-51E device profiles.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = onAddNewClone,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("empty_create_first_clone_button"),
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Add App to $spaceName", fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
@@ -493,175 +679,213 @@ private fun CloneInstanceCard(
     val accent = CloneAccentPalette[clone.accentColorIndex.coerceIn(0, CloneAccentPalette.lastIndex)]
 
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("clone_card_${clone.id}"),
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            accent.copy(alpha = 0.09f),
+                            Color.Transparent,
+                            Color.Transparent,
+                        )
+                    )
+                ),
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClick = onLaunch),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                CloneAvatarBadge(
-                    displayName = clone.displayName,
-                    badgeNumber = clone.badgeNumber,
-                    accentColorIndex = clone.accentColorIndex,
-                    isLocked = clone.isPinLocked,
-                )
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = clone.displayName,
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = clone.sourceAppName,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    IsolationModePill(isolationMode = clone.isolationMode)
-                }
-
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.testTag("clone_delete_${clone.id}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = "Delete clone",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            // Custom Device Identity Grid Snapshot
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                IdentitySpecTag(
-                    label = "Brand / Model",
-                    value = "${clone.deviceBrand} ${clone.deviceModel} (${clone.deviceName})",
-                    modifier = Modifier.weight(1f),
-                )
-                IdentitySpecTag(
-                    label = "Device ID",
-                    value = clone.deviceId,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                IdentitySpecTag(
-                    label = "Android ID",
-                    value = clone.androidId,
-                    modifier = Modifier.weight(1f),
-                )
-                IdentitySpecTag(
-                    label = "Wi-Fi / BT MAC",
-                    value = "${clone.wifiMac} · ${clone.bluetoothMac.takeLast(5)}",
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-            // Primary Actions Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Button(
-                    onClick = onLaunch,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = accent,
-                        contentColor = MaterialTheme.colorScheme.background,
-                    ),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("clone_launch_${clone.id}"),
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onLaunch),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(
-                        imageVector = if (clone.isPinLocked) Icons.Outlined.Lock else Icons.Outlined.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
+                    CloneAvatarBadge(
+                        displayName = clone.displayName,
+                        badgeNumber = clone.badgeNumber,
+                        accentColorIndex = clone.accentColorIndex,
+                        isLocked = clone.isPinLocked,
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Launch", fontWeight = FontWeight.Bold)
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = clone.displayName,
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = clone.sourceAppName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            IsolationModePill(isolationMode = clone.isolationMode)
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.testTag("clone_delete_${clone.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = "Delete clone",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
 
-                OutlinedButton(
-                    onClick = onEdit,
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("clone_edit_${clone.id}"),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Identity")
+                    IdentitySpecTag(
+                        label = "Brand / Model",
+                        value = "${clone.deviceBrand} ${clone.deviceModel} (${clone.deviceName})",
+                        modifier = Modifier.weight(1f),
+                    )
+                    IdentitySpecTag(
+                        label = "Device ID",
+                        value = clone.deviceId,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
 
-                IconButton(
-                    onClick = onWipe,
-                    modifier = Modifier.testTag("clone_wipe_${clone.id}"),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.CleaningServices,
+                    IdentitySpecTag(
+                        label = "Android ID",
+                        value = clone.androidId,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IdentitySpecTag(
+                        label = "Wi-Fi / BT MAC",
+                        value = "${clone.wifiMac} · ${clone.bluetoothMac.takeLast(5)}",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = onLaunch,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = accent,
+                            contentColor = MaterialTheme.colorScheme.background,
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("clone_launch_${clone.id}"),
+                    ) {
+                        Icon(
+                            imageVector = if (clone.isPinLocked) Icons.Outlined.Lock else Icons.Outlined.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Open", fontWeight = FontWeight.Bold)
+                    }
+
+                    OutlinedButton(
+                        onClick = onEdit,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("clone_edit_${clone.id}"),
+                    ) {
+                        Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Profile")
+                    }
+
+                    CompactCircleAction(
+                        onClick = onWipe,
+                        tag = "clone_wipe_${clone.id}",
+                        icon = Icons.Outlined.CleaningServices,
                         contentDescription = "Wipe clone data",
-                        tint = MaterialTheme.colorScheme.secondary,
+                        tint = MaterialTheme.colorScheme.tertiary,
                     )
-                }
 
-                IconButton(
-                    onClick = onPin,
-                    modifier = Modifier.testTag("clone_pin_${clone.id}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.PushPin,
+                    CompactCircleAction(
+                        onClick = onPin,
+                        tag = "clone_pin_${clone.id}",
+                        icon = Icons.Outlined.PushPin,
                         contentDescription = "Pin shortcut to home screen",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
 
-                IconButton(
-                    onClick = onExport,
-                    modifier = Modifier.testTag("clone_export_${clone.id}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.FileDownload,
+                    CompactCircleAction(
+                        onClick = onExport,
+                        tag = "clone_export_${clone.id}",
+                        icon = Icons.Outlined.FileDownload,
                         contentDescription = "Export identity config",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CompactCircleAction(
+    onClick: () -> Unit,
+    tag: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    tint: Color,
+) {
+    Box(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+            .testTag(tag)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }

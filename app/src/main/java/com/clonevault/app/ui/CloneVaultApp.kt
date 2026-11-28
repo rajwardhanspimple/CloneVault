@@ -42,6 +42,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -59,13 +62,14 @@ import com.clonevault.app.ui.screens.VaultHomeScreen
 fun CloneVaultApp(
     viewModel: CloneVaultViewModel,
 ) {
+    val spaces by viewModel.spaces.collectAsStateWithLifecycle()
+    val activeSpaceId by viewModel.activeSpaceId.collectAsStateWithLifecycle()
     val clones by viewModel.clones.collectAsStateWithLifecycle()
     val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
     val isScanningApps by viewModel.isScanningApps.collectAsStateWithLifecycle()
     val destination by viewModel.destination.collectAsStateWithLifecycle()
     val pinChallenge by viewModel.pinChallenge.collectAsStateWithLifecycle()
     val exportTarget by viewModel.exportTarget.collectAsStateWithLifecycle()
-    val nativeLaunchSheetTarget by viewModel.nativeLaunchSheetTarget.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -82,7 +86,9 @@ fun CloneVaultApp(
                 isNew = current.isNew,
                 realDevice = viewModel.realDeviceSnapshot,
                 onBack = { viewModel.navigateBackToVault(VaultTab.VAULT) },
-                onSave = { updated -> viewModel.saveClone(updated, current.isNew) },
+                onSave = { updated ->
+                    viewModel.saveEditorResult(updated, current.isNew, current.editingSpace)
+                },
                 onExportPreview = { preview -> viewModel.openExportDialog(preview) },
             )
         }
@@ -93,15 +99,52 @@ fun CloneVaultApp(
                 realDevice = viewModel.realDeviceSnapshot,
                 onExit = { viewModel.navigateBackToVault(VaultTab.VAULT) },
                 onWipeSession = { viewModel.wipeCloneData(it) },
+                onAttachUrl = { clone, url -> viewModel.updateCloneSandboxUrl(clone, url) },
+                onExportConfig = { viewModel.openExportDialog(it) },
+                onShowMessage = { viewModel.showToast(it) },
             )
         }
 
         is VaultDestination.Tabs -> {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val primaryGlow = MaterialTheme.colorScheme.primary
+            val secondaryGlow = MaterialTheme.colorScheme.secondary
+            val bgColor = MaterialTheme.colorScheme.background
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        drawRect(color = bgColor)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    primaryGlow.copy(alpha = 0.14f),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(size.width * 0.2f, size.height * 0.04f),
+                                radius = size.width * 0.85f,
+                            ),
+                            radius = size.width * 0.85f,
+                            center = Offset(size.width * 0.2f, size.height * 0.04f),
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    secondaryGlow.copy(alpha = 0.10f),
+                                    Color.Transparent,
+                                ),
+                                center = Offset(size.width * 0.88f, size.height * 0.12f),
+                                radius = size.width * 0.65f,
+                            ),
+                            radius = size.width * 0.65f,
+                            center = Offset(size.width * 0.88f, size.height * 0.12f),
+                        )
+                    },
+            ) {
                 val useNavigationRail = maxWidth >= 600.dp
 
                 Scaffold(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color.Transparent,
                     contentWindowInsets = WindowInsets.safeDrawing,
                     snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                     bottomBar = {
@@ -143,9 +186,15 @@ fun CloneVaultApp(
                         Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                             when (current.tab) {
                                 VaultTab.VAULT -> VaultHomeScreen(
+                                    spaces = spaces,
+                                    activeSpaceId = activeSpaceId,
                                     clones = clones,
                                     multiProfileSupported = viewModel.multiProfileSupported,
-                                    nativeLaunchSheetTarget = nativeLaunchSheetTarget,
+                                    onSelectSpace = { viewModel.selectSpace(it) },
+                                    onCreateSpace = { viewModel.createNewSpace() },
+                                    onEditSpaceProfile = { viewModel.editSpaceProfile(it) },
+                                    onWipeSpace = { viewModel.wipeSpaceData(it) },
+                                    onDeleteSpace = { viewModel.deleteSpace(it) },
                                     onAddNewClone = { viewModel.selectTab(VaultTab.CATALOG) },
                                     onLaunchClone = { viewModel.requestLaunchClone(it) },
                                     onEditClone = { viewModel.requestEditClone(it) },
@@ -153,9 +202,6 @@ fun CloneVaultApp(
                                     onPinShortcut = { viewModel.pinShortcut(it) },
                                     onExportClone = { viewModel.openExportDialog(it) },
                                     onDeleteClone = { viewModel.deleteClone(it) },
-                                    onDismissNativeSheet = { viewModel.dismissNativeLaunchSheet() },
-                                    onLaunchSandboxFromSheet = { viewModel.launchSandboxDirectly(it) },
-                                    onShowMessage = { viewModel.showToast(it) },
                                 )
 
                                 VaultTab.CATALOG -> AppCatalogScreen(
@@ -172,7 +218,8 @@ fun CloneVaultApp(
                                 VaultTab.DEVICE -> DeviceCenterScreen(
                                     realDevice = viewModel.realDeviceSnapshot,
                                     multiProfileSupported = viewModel.multiProfileSupported,
-                                    managedProfileSupported = viewModel.managedProfileSupported,
+                                    spaceCount = spaces.size,
+                                    cloneCount = clones.size,
                                     onShowMessage = { viewModel.showToast(it) },
                                 )
                             }
@@ -213,14 +260,23 @@ private fun ExpressiveFloatingPillDock(
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f),
             shape = CircleShape,
-            tonalElevation = 6.dp,
-            shadowElevation = 10.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+            tonalElevation = 8.dp,
+            shadowElevation = 14.dp,
+            border = BorderStroke(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.3f),
+                    )
+                ),
+            ),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

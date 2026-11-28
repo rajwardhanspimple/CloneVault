@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.clonevault.app.data.CloneInstanceDao
+import com.clonevault.app.data.CloneSpaceDao
+import com.clonevault.app.data.CloneSpaceEntity
 import com.clonevault.app.data.CloneVaultDatabase
 import com.clonevault.app.data.DefaultDeviceConfig
 import com.clonevault.app.data.DeviceIdentityTools
@@ -27,6 +29,7 @@ class CloneVaultDatabaseTest {
 
     private lateinit var database: CloneVaultDatabase
     private lateinit var dao: CloneInstanceDao
+    private lateinit var spaceDao: CloneSpaceDao
 
     @Before
     fun setUp() {
@@ -35,6 +38,7 @@ class CloneVaultDatabaseTest {
             .allowMainThreadQueries()
             .build()
         dao = database.cloneInstanceDao()
+        spaceDao = database.cloneSpaceDao()
     }
 
     @After
@@ -137,5 +141,48 @@ class CloneVaultDatabaseTest {
         dao.deleteCloneById(id1)
         assertEquals(1, dao.countClonesForSource("com.whatsapp"))
         assertNull(dao.getCloneById(id1))
+    }
+
+    @Test
+    fun inAppSpaces_isolateClonesPerSpaceAndCascadeCleanup() = runTest {
+        val space1Id = spaceDao.insertSpace(
+            CloneSpaceEntity(spaceNumber = 1, name = "Space 1", storageProfileKey = "cv_space_1")
+        )
+        val space2Id = spaceDao.insertSpace(
+            CloneSpaceEntity(spaceNumber = 2, name = "Space 2", storageProfileKey = "cv_space_2")
+        )
+
+        assertEquals(2, spaceDao.countSpaces())
+        assertEquals(2, spaceDao.maxSpaceNumber())
+
+        val cloneInSpace1 = DeviceIdentityTools.createDraftClone(
+            sourceAppName = "Telegram",
+            sourcePackageName = "org.telegram.messenger",
+            badgeNumber = 1,
+            isolationMode = IsolationMode.SANDBOX_WEB,
+            sandboxUrl = "https://web.telegram.org",
+        ).copy(spaceId = space1Id)
+        val cloneInSpace2 = DeviceIdentityTools.createDraftClone(
+            sourceAppName = "Discord",
+            sourcePackageName = "com.discord",
+            badgeNumber = 1,
+            isolationMode = IsolationMode.IN_APP_SPACE,
+            sandboxUrl = "",
+        ).copy(spaceId = space2Id)
+
+        dao.insertClone(cloneInSpace1)
+        dao.insertClone(cloneInSpace2)
+
+        val space1Clones = dao.observeClonesInSpace(space1Id).first()
+        val space2Clones = dao.observeClonesInSpace(space2Id).first()
+        assertEquals(1, space1Clones.size)
+        assertEquals("Telegram", space1Clones.first().sourceAppName)
+        assertEquals(1, space2Clones.size)
+        assertEquals("Discord", space2Clones.first().sourceAppName)
+
+        dao.deleteClonesInSpace(space2Id)
+        spaceDao.deleteSpaceById(space2Id)
+        assertEquals(0, dao.getClonesInSpace(space2Id).size)
+        assertEquals(1, spaceDao.observeAllSpaces().first().size)
     }
 }

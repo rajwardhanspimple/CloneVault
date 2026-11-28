@@ -1,15 +1,12 @@
 package com.clonevault.app.data
 
-import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.provider.Settings
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
@@ -23,6 +20,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.clonevault.app.MainActivity
 import com.clonevault.app.ui.theme.CloneAccentPalette
+import java.io.File
 
 object SandboxStorageManager {
     const val EXTRA_LAUNCH_CLONE_ID = "extra_launch_clone_id"
@@ -33,10 +31,20 @@ object SandboxStorageManager {
         }.getOrDefault(false)
     }
 
-    fun isManagedProfileSupported(context: Context): Boolean {
-        return runCatching {
-            context.packageManager.hasSystemFeature(PackageManager.FEATURE_MANAGED_USERS)
-        }.getOrDefault(false)
+    /** Returns (and creates) the physically isolated private directory on disk for a Space or Clone. */
+    fun ensureIsolatedSpaceDirectory(context: Context, profileKey: String): File {
+        val dir = File(File(context.filesDir, "clone_spaces"), profileKey)
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        return dir
+    }
+
+    /** Computes total isolated disk bytes stored inside a Space's private directory. */
+    fun measureSpaceDirectoryBytes(context: Context, profileKey: String): Long {
+        val dir = File(File(context.filesDir, "clone_spaces"), profileKey)
+        if (!dir.exists()) return 0L
+        return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
     }
 
     /**
@@ -45,6 +53,7 @@ object SandboxStorageManager {
      */
     @UiThread
     fun attachIsolatedProfile(webView: WebView, clone: CloneInstanceEntity): Boolean {
+        ensureIsolatedSpaceDirectory(webView.context, clone.storageProfileKey)
         if (!isMultiProfileSupported()) return false
         return runCatching {
             val profileStore = ProfileStore.getInstance()
@@ -58,11 +67,17 @@ object SandboxStorageManager {
     }
 
     /**
-     * Wipes ONLY this clone's isolated cookies, web storage, and on-disk profile.
-     * Leaves the original app and all other clones completely untouched.
+     * Wipes ONLY this clone/space's isolated cookies, web storage, and on-disk profile directory.
+     * Leaves the original app and all other Spaces/clones completely untouched.
      */
     @UiThread
-    fun wipeCloneStorage(profileKey: String): Boolean {
+    fun wipeCloneStorage(profileKey: String, context: Context? = null): Boolean {
+        context?.let { ctx ->
+            val dir = File(File(ctx.filesDir, "clone_spaces"), profileKey)
+            if (dir.exists()) {
+                runCatching { dir.deleteRecursively() }
+            }
+        }
         if (isMultiProfileSupported()) {
             return runCatching {
                 val store = ProfileStore.getInstance()
@@ -101,43 +116,13 @@ object SandboxStorageManager {
         return ShortcutManagerCompat.requestPinShortcut(context, shortcut, null)
     }
 
-    fun launchOriginalApp(context: Context, packageName: String): Boolean {
+    fun launchHostApp(context: Context, packageName: String): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return runCatching {
             context.startActivity(intent)
             true
         }.getOrDefault(false)
-    }
-
-    fun openWorkProfileSettings(context: Context): Boolean {
-        val candidates = listOf(
-            Intent(Settings.ACTION_SYNC_SETTINGS),
-            Intent(Settings.ACTION_ADD_ACCOUNT),
-            Intent(Settings.ACTION_PRIVACY_SETTINGS),
-            Intent(Settings.ACTION_SETTINGS),
-        )
-        for (intent in candidates) {
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            val resolved = runCatching {
-                context.startActivity(intent)
-                true
-            }.getOrDefault(false)
-            if (resolved) return true
-        }
-        return false
-    }
-
-    fun openDeviceProvisioningGuide(context: Context): Boolean {
-        val intent = Intent(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        return runCatching {
-            context.startActivity(intent)
-            true
-        }.getOrElse {
-            openWorkProfileSettings(context)
-        }
     }
 
     private fun renderShortcutBitmap(clone: CloneInstanceEntity): Bitmap {

@@ -3,12 +3,12 @@ package com.clonevault.app.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // Material 3 Expressive Obsidian Dark Palette
-val ObsidianBg = Color(0xFF0C0E14)
-val ObsidianSurface = Color(0xFF13161F)
-val ObsidianSurfaceContainer = Color(0xFF1B1F2B)
-val ObsidianSurfaceHigh = Color(0xFF242938)
-val ObsidianOutline = Color(0xFF333B4F)
-val ObsidianOutlineSubtle = Color(0xFF252B3B)
+val ObsidianBg = Color(0xFF090B11)
+val ObsidianSurface = Color(0xFF11141E)
+val ObsidianSurfaceContainer = Color(0xFF171B27)
+val ObsidianSurfaceHigh = Color(0xFF212737)
+val ObsidianOutline = Color(0xFF343E56)
+val ObsidianOutlineSubtle = Color(0xFF23293A)
 
 val VaultCyan = Color(0xFF67E8D8)
 val VaultCyanDark = Color(0xFF003731)

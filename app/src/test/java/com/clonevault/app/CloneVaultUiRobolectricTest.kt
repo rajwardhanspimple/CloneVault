@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.clonevault.app.data.CloneInstanceEntity
+import com.clonevault.app.data.CloneSpaceEntity
 import com.clonevault.app.data.DefaultDeviceConfig
 import com.clonevault.app.data.DeviceIdentityTools
 import com.clonevault.app.data.IsolationMode
@@ -227,22 +228,42 @@ class CloneVaultUiRobolectricTest {
     }
 
     @Test
-    fun vaultHomeScreen_displaysSavedCloneCardWithSonySo51eMetadata() {
+    fun vaultHomeScreen_displaysInAppSpacesAndSavedCloneCardWithSonySo51eMetadata() {
+        val space1 = CloneSpaceEntity(
+            id = 1L,
+            spaceNumber = 1,
+            name = "Space 1",
+            storageProfileKey = "cv_space_1",
+        )
+        val space2 = CloneSpaceEntity(
+            id = 2L,
+            spaceNumber = 2,
+            name = "Space 2",
+            storageProfileKey = "cv_space_2",
+        )
         val clone = DeviceIdentityTools.createDraftClone(
             sourceAppName = "Space",
             sourcePackageName = "com.clonevault.app.space",
             badgeNumber = 2,
             isolationMode = IsolationMode.SANDBOX_WEB,
             sandboxUrl = "https://example.com",
-        ).copy(id = 42L)
+        ).copy(id = 42L, spaceId = 1L)
         var launchedId = -1L
+        var createdNewSpace = false
+        var editedSpaceId = -1L
 
         composeTestRule.setContent {
             CloneVaultTheme(darkTheme = true) {
                 VaultHomeScreen(
+                    spaces = listOf(space1, space2),
+                    activeSpaceId = 1L,
                     clones = listOf(clone),
                     multiProfileSupported = true,
-                    nativeLaunchSheetTarget = null,
+                    onSelectSpace = {},
+                    onCreateSpace = { createdNewSpace = true },
+                    onEditSpaceProfile = { editedSpaceId = it.id },
+                    onWipeSpace = {},
+                    onDeleteSpace = {},
                     onAddNewClone = {},
                     onLaunchClone = { launchedId = it.id },
                     onEditClone = {},
@@ -250,13 +271,21 @@ class CloneVaultUiRobolectricTest {
                     onPinShortcut = {},
                     onExportClone = {},
                     onDeleteClone = {},
-                    onDismissNativeSheet = {},
-                    onLaunchSandboxFromSheet = {},
-                    onShowMessage = {},
                 )
             }
         }
         composeTestRule.waitForIdle()
+
+        // Verify in-app Space switcher chips and create button
+        composeTestRule.onNodeWithTag("space_chip_1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("space_chip_2").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("create_new_space_button").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(createdNewSpace)
+
+        composeTestRule.onNodeWithTag("space_device_profile_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(1L, editedSpaceId)
 
         composeTestRule.onNodeWithTag("vault_clone_list")
             .performScrollToNode(hasTestTag("clone_card_42"))

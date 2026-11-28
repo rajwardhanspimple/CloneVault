@@ -25,7 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Backspace
+import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Share
@@ -186,7 +186,7 @@ fun IsolationModePill(
                 modifier = Modifier.size(13.dp),
             )
             Text(
-                text = if (isSandbox) "Isolated Sandbox" else "Native / Work Profile",
+                text = if (isSandbox) "Isolated Sandbox" else "In-App Space",
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -351,7 +351,7 @@ fun PinUnlockDialog(
                                         Box(contentAlignment = Alignment.Center) {
                                             if (key == "DEL") {
                                                 Icon(
-                                                    imageVector = Icons.Outlined.Backspace,
+                                                    imageVector = Icons.AutoMirrored.Outlined.Backspace,
                                                     contentDescription = "Backspace",
                                                     modifier = Modifier.size(20.dp),
                                                 )

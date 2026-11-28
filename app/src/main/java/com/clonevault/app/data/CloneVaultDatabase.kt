@@ -6,11 +6,12 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [CloneInstanceEntity::class],
-    version = 2,
+    entities = [CloneSpaceEntity::class, CloneInstanceEntity::class],
+    version = 3,
     exportSchema = false,
 )
 abstract class CloneVaultDatabase : RoomDatabase() {
+    abstract fun cloneSpaceDao(): CloneSpaceDao
     abstract fun cloneInstanceDao(): CloneInstanceDao
 
     companion object {

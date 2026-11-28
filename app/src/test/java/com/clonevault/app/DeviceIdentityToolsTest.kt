@@ -1,5 +1,6 @@
 package com.clonevault.app
 
+import com.clonevault.app.data.CloneSpaceEntity
 import com.clonevault.app.data.DefaultDeviceConfig
 import com.clonevault.app.data.DeviceIdentityTools
 import com.clonevault.app.data.IsolationMode
@@ -143,6 +144,37 @@ class DeviceIdentityToolsTest {
         assertTrue(props.contains("clonevault.android_id=${DefaultDeviceConfig.ANDROID_ID}"))
         assertTrue(props.contains("clonevault.bluetooth_mac=${DefaultDeviceConfig.BLUETOOTH_MAC}"))
         assertTrue(props.contains("clonevault.wifi_mac=${DefaultDeviceConfig.WIFI_MAC}"))
+    }
+
+    @Test
+    fun cloneSpaceEntity_defaultsToSonySo51eAndRoundTripsProfileEdits() {
+        val space = CloneSpaceEntity(
+            id = 2L,
+            spaceNumber = 2,
+            name = "Space 2",
+            storageProfileKey = "cv_space_2",
+        )
+        assertEquals(DefaultDeviceConfig.DEVICE_ID, space.deviceId)
+        assertEquals(DefaultDeviceConfig.ANDROID_ID, space.androidId)
+        assertEquals(DefaultDeviceConfig.BLUETOOTH_MAC, space.bluetoothMac)
+        assertEquals(DefaultDeviceConfig.WIFI_MAC, space.wifiMac)
+        assertEquals(DefaultDeviceConfig.SERIAL, space.serialNumber)
+        assertEquals("Sony", space.deviceBrand)
+        assertEquals("SO-51E", space.deviceModel)
+        assertEquals("PDX-245", space.deviceName)
+
+        val editedAdapter = space.toProfileAdapter().copy(
+            displayName = "Gaming Space",
+            deviceModel = "Pixel 9 Pro",
+            deviceBrand = "google",
+            deviceId = "359876543210123",
+        )
+        val updatedSpace = space.applyFromProfileAdapter(editedAdapter)
+        assertEquals("Gaming Space", updatedSpace.name)
+        assertEquals("Pixel 9 Pro", updatedSpace.deviceModel)
+        assertEquals("google", updatedSpace.deviceBrand)
+        assertEquals("359876543210123", updatedSpace.deviceId)
+        assertEquals("cv_space_2", updatedSpace.storageProfileKey)
     }
 
     private fun isValidLuhn(number: String): Boolean {

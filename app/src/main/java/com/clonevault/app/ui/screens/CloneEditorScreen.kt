@@ -800,11 +800,11 @@ fun CloneEditorScreen(
                                     modifier = Modifier.testTag("editor_mode_sandbox"),
                                 )
                                 FilterChip(
-                                    selected = isolationMode == IsolationMode.NATIVE_PROFILE,
-                                    onClick = { isolationMode = IsolationMode.NATIVE_PROFILE },
-                                    label = { Text("Native / Work Profile") },
+                                    selected = isolationMode == IsolationMode.IN_APP_SPACE,
+                                    onClick = { isolationMode = IsolationMode.IN_APP_SPACE },
+                                    label = { Text("In-App Space") },
                                     shape = CircleShape,
-                                    modifier = Modifier.testTag("editor_mode_native"),
+                                    modifier = Modifier.testTag("editor_mode_in_app_space"),
                                 )
                             }
 

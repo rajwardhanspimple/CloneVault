@@ -16,7 +16,7 @@
     <string name="empty_vault_title">No Cloned Instances Yet</string>
     <string name="empty_vault_body">Create an isolated web container or configure a custom device identity profile for any installed app. Original app data stays completely separate.</string>
     <string name="sandbox_isolated_badge">Isolated Storage Active</string>
-    <string name="native_profile_badge">Native / Work Profile</string>
+    <string name="native_profile_badge">In-App Space</string>
     <string name="pin_unlock_title">Locked Instance</string>
     <string name="pin_unlock_subtitle">Enter your 4-digit vault PIN to open this clone</string>
     <string name="pin_error_wrong">Incorrect PIN. Try again.</string>

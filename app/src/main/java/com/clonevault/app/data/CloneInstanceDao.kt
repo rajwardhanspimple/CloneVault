@@ -12,6 +12,12 @@ interface CloneInstanceDao {
     @Query("SELECT * FROM clone_instances ORDER BY lastLaunchedAt DESC, createdAt DESC")
     fun observeAllClones(): Flow<List<CloneInstanceEntity>>
 
+    @Query("SELECT * FROM clone_instances WHERE spaceId = :spaceId ORDER BY lastLaunchedAt DESC, createdAt DESC")
+    fun observeClonesInSpace(spaceId: Long): Flow<List<CloneInstanceEntity>>
+
+    @Query("SELECT * FROM clone_instances WHERE spaceId = :spaceId")
+    suspend fun getClonesInSpace(spaceId: Long): List<CloneInstanceEntity>
+
     @Query("SELECT * FROM clone_instances WHERE id = :id LIMIT 1")
     suspend fun getCloneById(id: Long): CloneInstanceEntity?
 
@@ -29,4 +35,7 @@ interface CloneInstanceDao {
 
     @Query("DELETE FROM clone_instances WHERE id = :id")
     suspend fun deleteCloneById(id: Long)
+
+    @Query("DELETE FROM clone_instances WHERE spaceId = :spaceId")
+    suspend fun deleteClonesInSpace(spaceId: Long)
 }

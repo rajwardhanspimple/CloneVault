@@ -5,12 +5,13 @@ import androidx.room.PrimaryKey
 
 object IsolationMode {
     const val SANDBOX_WEB = "SANDBOX_WEB"
-    const val NATIVE_PROFILE = "NATIVE_PROFILE"
+    const val IN_APP_SPACE = "IN_APP_SPACE"
 }
 
 @Entity(tableName = "clone_instances")
 data class CloneInstanceEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val spaceId: Long = 1L,
     val storageProfileKey: String,
     val displayName: String,
     val badgeNumber: Int = 1,
