@@ -7,17 +7,10 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.webkit.CookieManager
-import android.webkit.WebStorage
-import android.webkit.WebView
-import androidx.annotation.UiThread
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
-import androidx.webkit.ProfileStore
-import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
 import com.clonevault.app.MainActivity
 import com.clonevault.app.ui.theme.CloneAccentPalette
 import java.io.File
@@ -25,13 +18,7 @@ import java.io.File
 object SandboxStorageManager {
     const val EXTRA_LAUNCH_CLONE_ID = "extra_launch_clone_id"
 
-    fun isMultiProfileSupported(): Boolean {
-        return runCatching {
-            WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
-        }.getOrDefault(false)
-    }
-
-    /** Returns (and creates) the physically isolated private directory on disk for a Space or Clone. */
+    /** Returns (and creates) the private directory on disk for a Space or app profile. */
     fun ensureIsolatedSpaceDirectory(context: Context, profileKey: String): File {
         val dir = File(File(context.filesDir, "clone_spaces"), profileKey)
         if (!dir.exists()) {
@@ -40,61 +27,15 @@ object SandboxStorageManager {
         return dir
     }
 
-    /** Computes total isolated disk bytes stored inside a Space's private directory. */
-    fun measureSpaceDirectoryBytes(context: Context, profileKey: String): Long {
-        val dir = File(File(context.filesDir, "clone_spaces"), profileKey)
-        if (!dir.exists()) return 0L
-        return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-    }
-
-    /**
-     * Binds a WebView instance to its clone-specific isolated storage profile
-     * (separate cookies, localStorage, IndexedDB, and cache on disk).
-     */
-    @UiThread
-    fun attachIsolatedProfile(webView: WebView, clone: CloneInstanceEntity): Boolean {
-        ensureIsolatedSpaceDirectory(webView.context, clone.storageProfileKey)
-        if (!isMultiProfileSupported()) return false
-        return runCatching {
-            val profileStore = ProfileStore.getInstance()
-            val profile = profileStore.getOrCreateProfile(clone.storageProfileKey)
-            WebViewCompat.setProfile(webView, clone.storageProfileKey)
-            val cookieManager = profile.cookieManager
-            cookieManager.setAcceptCookie(true)
-            cookieManager.setAcceptThirdPartyCookies(webView, !clone.blockThirdPartyCookies)
-            true
-        }.getOrDefault(false)
-    }
-
-    /**
-     * Wipes ONLY this clone/space's isolated cookies, web storage, and on-disk profile directory.
-     * Leaves the original app and all other Spaces/clones completely untouched.
-     */
-    @UiThread
+    /** Wipes this Space/profile's private directory inside CloneVault storage. */
     fun wipeCloneStorage(profileKey: String, context: Context? = null): Boolean {
-        context?.let { ctx ->
-            val dir = File(File(ctx.filesDir, "clone_spaces"), profileKey)
-            if (dir.exists()) {
-                runCatching { dir.deleteRecursively() }
-            }
-        }
-        if (isMultiProfileSupported()) {
-            return runCatching {
-                val store = ProfileStore.getInstance()
-                val existing = store.getProfile(profileKey)
-                existing?.cookieManager?.removeAllCookies(null)
-                existing?.cookieManager?.flush()
-                existing?.webStorage?.deleteAllData()
-                store.deleteProfile(profileKey)
-                true
-            }.getOrDefault(false)
-        }
-        return runCatching {
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-            WebStorage.getInstance().deleteAllData()
+        val ctx = context ?: return false
+        val dir = File(File(ctx.filesDir, "clone_spaces"), profileKey)
+        return if (dir.exists()) {
+            runCatching { dir.deleteRecursively() }.getOrDefault(false)
+        } else {
             true
-        }.getOrDefault(false)
+        }
     }
 
     fun pinCloneShortcut(context: Context, clone: CloneInstanceEntity): Boolean {

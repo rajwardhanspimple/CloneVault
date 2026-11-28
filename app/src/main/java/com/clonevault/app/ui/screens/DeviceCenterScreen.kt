@@ -19,12 +19,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -52,7 +49,6 @@ import com.clonevault.app.ui.theme.MonoCompactStyle
 @Composable
 fun DeviceCenterScreen(
     realDevice: RealDeviceSnapshot,
-    multiProfileSupported: Boolean,
     spaceCount: Int,
     cloneCount: Int,
     onShowMessage: (String) -> Unit,
@@ -78,7 +74,7 @@ fun DeviceCenterScreen(
                         style = MaterialTheme.typography.headlineMedium,
                     )
                     Text(
-                        text = "In-app Space isolation telemetry & live host hardware identity",
+                        text = "Live host hardware telemetry & Space profile status",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -99,43 +95,10 @@ fun DeviceCenterScreen(
                     )
                     StatMetricCard(
                         value = "$cloneCount",
-                        label = "Isolated Apps",
+                        label = "Vault Apps",
                         accent = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.weight(1f),
                     )
-                }
-            }
-
-            // In-App Clone Spaces Engine Status Card
-            item(key = "engine_status") {
-                Card(
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(Icons.Outlined.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Text("In-App Clone Spaces Engine", style = MaterialTheme.typography.titleMedium)
-                        }
-
-                        CapabilityRow(
-                            title = "WebView Multi-Profile Storage",
-                            detail = if (multiProfileSupported) {
-                                "Active — each Space & cloned app gets an isolated on-device profile directory, cookie jar, and cache."
-                            } else {
-                                "In-app isolated cookie container active (update Android System WebView for dedicated multi-profile directories)."
-                            },
-                            active = multiProfileSupported,
-                        )
-                    }
                 }
             }
 
@@ -253,7 +216,7 @@ fun DeviceCenterScreen(
                 }
             }
 
-            // In-App Space Isolation Architecture Note
+            // Honest Android Security Boundary Note
             item(key = "security_boundary") {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainer,
@@ -267,18 +230,18 @@ fun DeviceCenterScreen(
                         verticalAlignment = Alignment.Top,
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Layers,
+                            imageVector = Icons.Outlined.Info,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.size(20.dp),
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = "In-App Space Isolation",
+                                text = "Android Platform Boundary",
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             Text(
-                                text = "Every Space in CloneVault runs directly inside this app with its own dedicated storage folder, isolated multi-profile cookies/localStorage, PIN lock option, and custom Sony SO-51E / custom Device Profile headers—keeping all cloned sessions strictly separated from your original apps.",
+                                text = "Standard unprivileged Android apps cannot dynamically load third-party APK binaries (.dex/.so) or spoof system hardware identifiers (ANDROID_ID, MACs, Build.*) for native apps without root/LSPosed. Use CloneVault to organize Spaces, PIN-lock launches, and export JSON / build.prop identity profiles for external rooted or emulator setups.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -331,33 +294,6 @@ private fun StatMetricCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun CapabilityRow(
-    title: String,
-    detail: String,
-    active: Boolean,
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Icon(
-            imageVector = if (active) Icons.Outlined.CheckCircle else Icons.Outlined.Info,
-            contentDescription = null,
-            tint = if (active) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(top = 2.dp).size(18.dp),
-        )
-        Column {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(
-                text = detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

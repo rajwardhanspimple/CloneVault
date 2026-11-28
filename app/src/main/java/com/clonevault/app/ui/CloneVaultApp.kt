@@ -55,7 +55,6 @@ import com.clonevault.app.ui.components.PinUnlockDialog
 import com.clonevault.app.ui.screens.AppCatalogScreen
 import com.clonevault.app.ui.screens.CloneEditorScreen
 import com.clonevault.app.ui.screens.DeviceCenterScreen
-import com.clonevault.app.ui.screens.SandboxScreen
 import com.clonevault.app.ui.screens.VaultHomeScreen
 
 @Composable
@@ -90,18 +89,6 @@ fun CloneVaultApp(
                     viewModel.saveEditorResult(updated, current.isNew, current.editingSpace)
                 },
                 onExportPreview = { preview -> viewModel.openExportDialog(preview) },
-            )
-        }
-
-        is VaultDestination.Sandbox -> {
-            SandboxScreen(
-                clone = current.clone,
-                realDevice = viewModel.realDeviceSnapshot,
-                onExit = { viewModel.navigateBackToVault(VaultTab.VAULT) },
-                onWipeSession = { viewModel.wipeCloneData(it) },
-                onAttachUrl = { clone, url -> viewModel.updateCloneSandboxUrl(clone, url) },
-                onExportConfig = { viewModel.openExportDialog(it) },
-                onShowMessage = { viewModel.showToast(it) },
             )
         }
 
@@ -189,7 +176,6 @@ fun CloneVaultApp(
                                     spaces = spaces,
                                     activeSpaceId = activeSpaceId,
                                     clones = clones,
-                                    multiProfileSupported = viewModel.multiProfileSupported,
                                     onSelectSpace = { viewModel.selectSpace(it) },
                                     onCreateSpace = { viewModel.createNewSpace() },
                                     onEditSpaceProfile = { viewModel.editSpaceProfile(it) },
@@ -208,16 +194,11 @@ fun CloneVaultApp(
                                     installedApps = installedApps,
                                     isScanningApps = isScanningApps,
                                     onRefreshApps = { viewModel.refreshInstalledApps() },
-                                    onSelectWebTemplate = { viewModel.startCloneFromWebTemplate(it) },
-                                    onCreateCustomWebClone = { name, url ->
-                                        viewModel.startCloneFromCustomUrl(name, url)
-                                    },
                                     onSelectInstalledApp = { viewModel.startCloneFromInstalledApp(it) },
                                 )
 
                                 VaultTab.DEVICE -> DeviceCenterScreen(
                                     realDevice = viewModel.realDeviceSnapshot,
-                                    multiProfileSupported = viewModel.multiProfileSupported,
                                     spaceCount = spaces.size,
                                     cloneCount = clones.size,
                                     onShowMessage = { viewModel.showToast(it) },
@@ -341,7 +322,7 @@ private enum class VaultNavSpec(
     val selectedIcon: androidx.compose.ui.graphics.vector.ImageVector,
     val unselectedIcon: androidx.compose.ui.graphics.vector.ImageVector,
 ) {
-    VAULT(VaultTab.VAULT, "Vault", Icons.Filled.Shield, Icons.Outlined.Shield),
-    CATALOG(VaultTab.CATALOG, "Clone", Icons.Filled.AddBox, Icons.Outlined.AddBox),
+    VAULT(VaultTab.VAULT, "Spaces", Icons.Filled.Shield, Icons.Outlined.Shield),
+    CATALOG(VaultTab.CATALOG, "Apps", Icons.Filled.AddBox, Icons.Outlined.AddBox),
     DEVICE(VaultTab.DEVICE, "Device", Icons.Filled.Memory, Icons.Outlined.Memory),
 }

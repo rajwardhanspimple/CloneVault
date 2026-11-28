@@ -791,51 +791,6 @@ fun CloneEditorScreen(
                                 }
                             }
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(
-                                    selected = isolationMode == IsolationMode.SANDBOX_WEB,
-                                    onClick = { isolationMode = IsolationMode.SANDBOX_WEB },
-                                    label = { Text("Isolated Sandbox") },
-                                    shape = CircleShape,
-                                    modifier = Modifier.testTag("editor_mode_sandbox"),
-                                )
-                                FilterChip(
-                                    selected = isolationMode == IsolationMode.IN_APP_SPACE,
-                                    onClick = { isolationMode = IsolationMode.IN_APP_SPACE },
-                                    label = { Text("In-App Space") },
-                                    shape = CircleShape,
-                                    modifier = Modifier.testTag("editor_mode_in_app_space"),
-                                )
-                            }
-
-                            OutlinedTextField(
-                                value = sandboxUrl,
-                                onValueChange = { sandboxUrl = it },
-                                label = { Text("Sandbox Web URL") },
-                                placeholder = { Text("https://...") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("editor_sandbox_url_input"),
-                            )
-
-                            ToggleRow(
-                                title = "Block Third-Party Cookies",
-                                subtitle = "Isolate tracking across sites inside this container",
-                                checked = blockThirdPartyCookies,
-                                onCheckedChange = { blockThirdPartyCookies = it },
-                                tag = "editor_toggle_block_3p_cookies",
-                            )
-
-                            ToggleRow(
-                                title = "Auto-Wipe Cookies on Exit",
-                                subtitle = "Clear session storage when leaving sandbox",
-                                checked = clearCookiesOnExit,
-                                onCheckedChange = { clearCookiesOnExit = it },
-                                tag = "editor_toggle_wipe_on_exit",
-                            )
-
                             ToggleRow(
                                 title = "Vault PIN Lock",
                                 subtitle = "Require 4-digit PIN before opening or editing",
@@ -875,29 +830,6 @@ fun CloneEditorScreen(
                                         .fillMaxWidth()
                                         .testTag("editor_pin_input"),
                                 )
-                            }
-
-                            Surface(
-                                color = MaterialTheme.colorScheme.background.copy(alpha = 0.7f),
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        text = "ACTIVE SANDBOX USER-AGENT",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    Text(
-                                        text = buildCurrentEntity().synthesizedUserAgent(),
-                                        style = MonoCompactStyle,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
                             }
                         }
                     }

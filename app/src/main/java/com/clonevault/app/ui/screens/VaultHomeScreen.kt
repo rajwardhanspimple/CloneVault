@@ -82,7 +82,6 @@ fun VaultHomeScreen(
     spaces: List<CloneSpaceEntity>,
     activeSpaceId: Long,
     clones: List<CloneInstanceEntity>,
-    multiProfileSupported: Boolean,
     onSelectSpace: (Long) -> Unit,
     onCreateSpace: () -> Unit,
     onEditSpaceProfile: (CloneSpaceEntity) -> Unit,
@@ -177,7 +176,7 @@ fun VaultHomeScreen(
                                     .background(MaterialTheme.colorScheme.secondary),
                             )
                             Text(
-                                text = if (multiProfileSupported) "Sandbox Ready" else "Space Active",
+                                text = "Vault Active",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.secondary,
                                 fontWeight = FontWeight.SemiBold,
@@ -278,7 +277,6 @@ fun VaultHomeScreen(
                     space = activeSpace,
                     cloneCountInSpace = visibleClones.size,
                     totalSpaces = spaces.size,
-                    multiProfileSupported = multiProfileSupported,
                     onEditSpaceProfile = { activeSpace?.let(onEditSpaceProfile) },
                     onWipeSpace = { activeSpace?.let(onWipeSpace) },
                     onDeleteSpace = { activeSpace?.let { pendingDeleteSpace = it } },
@@ -406,7 +404,6 @@ private fun ActiveSpaceBanner(
     space: CloneSpaceEntity?,
     cloneCountInSpace: Int,
     totalSpaces: Int,
-    multiProfileSupported: Boolean,
     onEditSpaceProfile: () -> Unit,
     onWipeSpace: () -> Unit,
     onDeleteSpace: () -> Unit,
@@ -467,11 +464,7 @@ private fun ActiveSpaceBanner(
                             border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
                         ) {
                             Text(
-                                text = if (multiProfileSupported) {
-                                    "ISOLATED · ${space?.storageProfileKey ?: "cv_space_1"}"
-                                } else {
-                                    "IN-APP CLONE SPACE"
-                                },
+                                text = "SPACE · ${space?.storageProfileKey ?: "cv_space_1"}",
                                 style = MonoCompactStyle,
                                 color = accent,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -643,7 +636,7 @@ private fun SpaceEmptyStateCard(
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    text = "Add apps into $spaceName to run isolated accounts with separate cookies, storage, and custom Sony SO-51E device profiles.",
+                    text = "Add installed apps to $spaceName with optional PIN protection and custom Sony SO-51E device identity profiles ready to export.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

@@ -13,7 +13,6 @@ import com.clonevault.app.data.InstalledAppScanner
 import com.clonevault.app.data.IsolationMode
 import com.clonevault.app.data.RealDeviceSnapshot
 import com.clonevault.app.data.SandboxStorageManager
-import com.clonevault.app.data.WebSandboxTemplate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +37,6 @@ sealed interface VaultDestination {
         val isNew: Boolean,
         val editingSpace: CloneSpaceEntity? = null,
     ) : VaultDestination
-    data class Sandbox(val clone: CloneInstanceEntity) : VaultDestination
 }
 
 data class PinChallenge(
@@ -83,7 +81,6 @@ class CloneVaultViewModel(application: Application) : AndroidViewModel(applicati
     val isScanningApps: StateFlow<Boolean> = _isScanningApps.asStateFlow()
 
     val realDeviceSnapshot: RealDeviceSnapshot = DeviceIdentityTools.readRealDeviceSnapshot(application)
-    val multiProfileSupported: Boolean = SandboxStorageManager.isMultiProfileSupported()
 
     private val _destination = MutableStateFlow<VaultDestination>(VaultDestination.Tabs(VaultTab.VAULT))
     val destination: StateFlow<VaultDestination> = _destination.asStateFlow()
@@ -130,7 +127,7 @@ class CloneVaultViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             val created = repository.createNewSpace()
             _activeSpaceId.value = created.id
-            _toastEvents.tryEmit("Created isolated in-app '${created.name}'")
+            _toastEvents.tryEmit("Created '${created.name}'")
         }
     }
 
@@ -145,7 +142,7 @@ class CloneVaultViewModel(application: Application) : AndroidViewModel(applicati
     fun wipeSpaceData(space: CloneSpaceEntity) {
         viewModelScope.launch {
             repository.wipeSpaceData(space)
-            _toastEvents.tryEmit("Wiped isolated cookies & storage for '${space.name}'")
+            _toastEvents.tryEmit("Cleared local Space directory for '${space.name}'")
         }
     }
 
@@ -160,7 +157,7 @@ class CloneVaultViewModel(application: Application) : AndroidViewModel(applicati
             if (fallback != null) {
                 _activeSpaceId.value = fallback.id
             }
-            _toastEvents.tryEmit("Deleted '${space.name}' and wiped its isolated storage")
+            _toastEvents.tryEmit("Deleted '${space.name}'")
         }
     }
 
@@ -192,61 +189,16 @@ class CloneVaultViewModel(application: Application) : AndroidViewModel(applicati
         )
     }
 
-    fun startCloneFromWebTemplate(template: WebSandboxTemplate) {
-        viewModelScope.launch {
-            val space = currentSpaceOrNull()
-            val badge = repository.nextBadgeNumber(template.packageHint)
-            val baseDraft = DeviceIdentityTools.createDraftClone(
-                sourceAppName = template.name,
-                sourcePackageName = template.packageHint,
-                badgeNumber = badge,
-                isolationMode = IsolationMode.SANDBOX_WEB,
-                sandboxUrl = template.url,
-                accentIndex = template.defaultAccentIndex,
-            )
-            _destination.value = VaultDestination.Editor(
-                draft = applySpaceIdentityToDraft(baseDraft, space),
-                isNew = true,
-            )
-        }
-    }
-
-    fun startCloneFromCustomUrl(name: String, rawUrl: String) {
-        val cleanUrl = rawUrl.trim().let {
-            if (it.startsWith("http://") || it.startsWith("https://")) it else "https://$it"
-        }
-        val cleanName = name.trim().ifBlank {
-            cleanUrl.removePrefix("https://").removePrefix("http://").substringBefore("/").ifBlank { "Web App" }
-        }
-        val pkgKey = "web.${cleanName.lowercase().replace(Regex("[^a-z0-9]+"), ".")}"
-        viewModelScope.launch {
-            val space = currentSpaceOrNull()
-            val badge = repository.nextBadgeNumber(pkgKey)
-            val baseDraft = DeviceIdentityTools.createDraftClone(
-                sourceAppName = cleanName,
-                sourcePackageName = pkgKey,
-                badgeNumber = badge,
-                isolationMode = IsolationMode.SANDBOX_WEB,
-                sandboxUrl = cleanUrl,
-            )
-            _destination.value = VaultDestination.Editor(
-                draft = applySpaceIdentityToDraft(baseDraft, space),
-                isNew = true,
-            )
-        }
-    }
-
     fun startCloneFromInstalledApp(app: InstalledAppInfo) {
         viewModelScope.launch {
             val space = currentSpaceOrNull()
             val badge = repository.nextBadgeNumber(app.packageName)
-            val hasWebCounterpart = !app.suggestedWebUrl.isNullOrBlank()
             val baseDraft = DeviceIdentityTools.createDraftClone(
                 sourceAppName = app.appName,
                 sourcePackageName = app.packageName,
                 badgeNumber = badge,
-                isolationMode = if (hasWebCounterpart) IsolationMode.SANDBOX_WEB else IsolationMode.IN_APP_SPACE,
-                sandboxUrl = app.suggestedWebUrl.orEmpty(),
+                isolationMode = IsolationMode.IN_APP_SPACE,
+                sandboxUrl = "",
             )
             _destination.value = VaultDestination.Editor(
                 draft = applySpaceIdentityToDraft(baseDraft, space),
@@ -267,7 +219,7 @@ class CloneVaultViewModel(application: Application) : AndroidViewModel(applicati
         if (clone.isPinLocked) {
             _pinChallenge.value = PinChallenge(clone, PinTargetAction.LAUNCH)
         } else {
-            performLaunchInSpace(clone)
+            launchInstalledApp(clone)
         }
     }
 
@@ -279,7 +231,7 @@ class CloneVaultViewModel(application: Application) : AndroidViewModel(applicati
                 _activeSpaceId.value = clone.spaceId
                 requestLaunchClone(clone)
             } else {
-                _toastEvents.tryEmit("Cloned instance no longer exists in CloneVault.")
+                _toastEvents.tryEmit("App entry no longer exists in CloneVault.")
             }
         }
     }
@@ -291,30 +243,18 @@ class CloneVaultViewModel(application: Application) : AndroidViewModel(applicati
     fun onPinVerified(challenge: PinChallenge) {
         _pinChallenge.value = null
         when (challenge.targetAction) {
-            PinTargetAction.LAUNCH -> performLaunchInSpace(challenge.clone)
+            PinTargetAction.LAUNCH -> launchInstalledApp(challenge.clone)
             PinTargetAction.EDIT -> _destination.value = VaultDestination.Editor(draft = challenge.clone, isNew = false)
         }
     }
 
-    /** Always launches directly inside CloneVault's in-app isolated Space container. */
-    private fun performLaunchInSpace(clone: CloneInstanceEntity) {
+    private fun launchInstalledApp(clone: CloneInstanceEntity) {
         viewModelScope.launch {
             repository.markLaunched(clone.id)
         }
-        _destination.value = VaultDestination.Sandbox(clone)
-    }
-
-    fun updateCloneSandboxUrl(clone: CloneInstanceEntity, newUrl: String) {
-        val cleanUrl = newUrl.trim().let {
-            if (it.startsWith("http://") || it.startsWith("https://")) it else "https://$it"
-        }
-        val updated = clone.copy(
-            sandboxUrl = cleanUrl,
-            isolationMode = IsolationMode.SANDBOX_WEB,
-        )
-        viewModelScope.launch {
-            repository.saveClone(updated)
-            _destination.value = VaultDestination.Sandbox(updated)
+        val launched = SandboxStorageManager.launchHostApp(getApplication(), clone.sourcePackageName)
+        if (!launched) {
+            _toastEvents.tryEmit("Could not open '${clone.sourceAppName}' (${clone.sourcePackageName}). Check if it is installed.")
         }
     }
 
@@ -338,8 +278,8 @@ class CloneVaultViewModel(application: Application) : AndroidViewModel(applicati
                 _activeSpaceId.value = updated.spaceId
                 _destination.value = VaultDestination.Tabs(VaultTab.VAULT)
                 _toastEvents.tryEmit(
-                    if (isNew) "Added '${updated.displayName}' to in-app Space"
-                    else "Updated identity for '${updated.displayName}'"
+                    if (isNew) "Added '${updated.displayName}' to Space"
+                    else "Updated profile for '${updated.displayName}'"
                 )
             }
         }
@@ -347,11 +287,8 @@ class CloneVaultViewModel(application: Application) : AndroidViewModel(applicati
 
     fun wipeCloneData(clone: CloneInstanceEntity) {
         viewModelScope.launch {
-            val ok = repository.wipeCloneData(clone)
-            _toastEvents.tryEmit(
-                if (ok) "Wiped isolated cookies & storage for '${clone.displayName}'"
-                else "Cleared session data for '${clone.displayName}'"
-            )
+            repository.wipeCloneData(clone)
+            _toastEvents.tryEmit("Cleared local Space files for '${clone.displayName}'")
         }
     }
 
@@ -361,7 +298,7 @@ class CloneVaultViewModel(application: Application) : AndroidViewModel(applicati
             if ((_destination.value as? VaultDestination.Editor)?.draft?.id == clone.id) {
                 _destination.value = VaultDestination.Tabs(VaultTab.VAULT)
             }
-            _toastEvents.tryEmit("Removed '${clone.displayName}' and wiped its isolated storage")
+            _toastEvents.tryEmit("Removed '${clone.displayName}' from Space")
         }
     }
 

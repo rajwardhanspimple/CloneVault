@@ -258,7 +258,6 @@ class CloneVaultUiRobolectricTest {
                     spaces = listOf(space1, space2),
                     activeSpaceId = 1L,
                     clones = listOf(clone),
-                    multiProfileSupported = true,
                     onSelectSpace = {},
                     onCreateSpace = { createdNewSpace = true },
                     onEditSpaceProfile = { editedSpaceId = it.id },
