@@ -1,0 +1,6 @@
+{
+  "name": "CloneVault",
+  "description": "Isolated app cloning, sandboxed web containers, and custom device identity profile manager",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

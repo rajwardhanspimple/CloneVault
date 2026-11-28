@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">CloneVault</string>
+    <string name="nav_vault">Vault</string>
+    <string name="nav_catalog">Clone App</string>
+    <string name="nav_device">Device</string>
+    <string name="vault_title">CloneVault</string>
+    <string name="vault_subtitle">Isolated instances &amp; custom device identities</string>
+    <string name="action_new_clone">New Clone</string>
+    <string name="action_launch">Launch</string>
+    <string name="action_customize">Identity</string>
+    <string name="action_wipe_data">Wipe Data</string>
+    <string name="action_pin_shortcut">Pin Shortcut</string>
+    <string name="action_export_config">Export Config</string>
+    <string name="action_randomize_all">Randomize All</string>
+    <string name="action_save_clone">Save Instance</string>
+    <string name="empty_vault_title">No Cloned Instances Yet</string>
+    <string name="empty_vault_body">Create an isolated web container or configure a custom device identity profile for any installed app. Original app data stays completely separate.</string>
+    <string name="sandbox_isolated_badge">Isolated Storage Active</string>
+    <string name="native_profile_badge">Native / Work Profile</string>
+    <string name="pin_unlock_title">Locked Instance</string>
+    <string name="pin_unlock_subtitle">Enter your 4-digit vault PIN to open this clone</string>
+    <string name="pin_error_wrong">Incorrect PIN. Try again.</string>
+</resources>
