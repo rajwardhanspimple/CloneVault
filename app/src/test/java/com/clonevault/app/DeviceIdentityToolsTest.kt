@@ -24,6 +24,7 @@ class DeviceIdentityToolsTest {
         assertEquals("SO-51E", DefaultDeviceConfig.MODEL)
         assertEquals("SO-51E", DefaultDeviceConfig.PRODUCT)
         assertEquals("PDX-245", DefaultDeviceConfig.DEVICE)
+        assertEquals("Sony/SO-51E/PDX-245:14/69.0.A.2.54/1:user/release-keys", DefaultDeviceConfig.FINGERPRINT)
     }
 
     @Test
