@@ -24,7 +24,7 @@ object DefaultDeviceConfig {
     const val BOARD = "pineapple"
     const val BUILD_ID = "69.0.A.2.54"
     const val ANDROID_RELEASE = "14"
-    const val FINGERPRINT = "Sony/SO-51E/PDX-245:14/69.0.A.2.54/069000A0020054:user/release-keys"
+    const val FINGERPRINT = "Sony/SO-51E/PDX-245:14/69.0.A.2.54/1:user/release-keys"
 }
 
 data class DeviceIdentityPreset(
